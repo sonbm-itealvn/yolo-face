@@ -1,0 +1,50 @@
+# Hyperparameters for low-light (10 lux) fine-tuning with mixed 50/30/20 data
+# Usage: python train.py --data data/mixed_lowlight.yaml --hyp data/hyp.lowlight.yaml ...
+
+lr0: 0.002  # reduced initial learning rate to prevent catastrophic forgetting on well-lit faces
+lrf: 0.12  # final CosineLR multiplier (lr0 * lrf)
+momentum: 0.88  # SGD momentum/Adam beta1
+weight_decay: 0.0004  # optimizer weight decay
+warmup_epochs: 2.0  # warmup epochs
+warmup_momentum: 0.6  # warmup initial momentum
+warmup_bias_lr: 0.05  # warmup initial bias lr
+box: 0.05  # box loss gain
+cls: 0.5  # cls loss gain
+landmark: 0.005  # landmark WingLoss gain (required by utils/loss.py)
+cls_pw: 1.0  # cls BCELoss positive_weight
+obj: 1.0  # obj loss gain (scale with pixels)
+obj_pw: 1.0  # obj BCELoss positive_weight
+iou_t: 0.20  # IoU training threshold
+anchor_t: 4.0  # anchor-multiple threshold
+fl_gamma: 0.0  # focal loss gamma
+
+# Standard geometric & color augmentations
+hsv_h: 0.015  # image HSV-Hue augmentation (fraction)
+hsv_s: 0.5  # image HSV-Saturation augmentation (fraction)
+hsv_v: 0.15  # kept low so well-lit/low-light domain separation stays controlled
+degrees: 0.0  # image rotation (+/- deg)
+translate: 0.1  # image translation (+/- fraction)
+scale: 0.5  # image scale (+/- gain)
+shear: 0.5  # image shear (+/- deg)
+perspective: 0.0  # image perspective (+/- fraction)
+flipud: 0.0  # image flip up-down (probability)
+fliplr: 0.5  # image flip left-right (probability)
+mosaic: 0.5  # image mosaic (probability)
+mixup: 0.0  # image mixup (probability)
+
+# Mixed 50/30/20 low-light domain sampler & synthetic 10 lux degradation
+lowlight_mix: True  # enable domain-weighted sampler in utils/face_datasets.py
+welllit_wider_share: 0.30  # 30% well-lit WIDER FACE
+welllit_coco_share: 0.20  # 20% well-lit COCO-Face
+synth_wider_share: 0.30  # 30% synthetic 10 lux WIDER FACE (keeps 5 landmarks)
+real_dark_share: 0.20  # 20% real low-light DARK FACE (box-only, landmarks = -1)
+
+# Physics-inspired 10 lux synthetic noise parameters (normalized [0, 1] scale)
+lowlight_exposure_min: 0.08
+lowlight_exposure_max: 0.25
+lowlight_gamma_min: 1.8
+lowlight_gamma_max: 3.0
+lowlight_shot_noise_max: 0.025  # Poisson shot noise gain alpha
+lowlight_read_noise_max: 0.04   # Gaussian read noise std sigma
+lowlight_awb_shift: 0.15        # +/- RGB channel gain drift
+lowlight_blur_prob: 0.25        # mild 3x3 motion blur probability

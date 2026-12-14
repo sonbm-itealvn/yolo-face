@@ -1,0 +1,7 @@
+# DARK FACE validation split configuration (1,000 scene-disjoint images)
+# Evaluate with: python test.py --weights <ckpt.pt> --data data/dark_face_val.yaml --img-size 640 --conf-thres 0.001 --iou-thres 0.6
+
+val: datasets/dark_face/val
+
+nc: 1
+names: ['face']

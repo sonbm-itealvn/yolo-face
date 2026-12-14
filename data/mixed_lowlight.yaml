@@ -1,0 +1,12 @@
+# Mixed public dataset configuration (50% well-lit / 30% synthetic low-light / 20% real low-light)
+# Train with: python train.py --data data/mixed_lowlight.yaml --hyp data/hyp.lowlight.yaml ...
+
+train:
+  - datasets/widerface/train
+  - datasets/coco_face/train
+  - datasets/dark_face/train
+
+val: datasets/dark_face/val
+
+nc: 1
+names: ['face']

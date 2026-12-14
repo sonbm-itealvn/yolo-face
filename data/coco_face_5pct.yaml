@@ -1,0 +1,7 @@
+# COCO-Face 5% evaluation subset configuration (public benchmark)
+# Evaluate with: python test.py --weights <ckpt.pt> --data data/coco_face_5pct.yaml --img-size 640 --conf-thres 0.001 --iou-thres 0.6
+
+val: datasets/coco_face/val_5pct
+
+nc: 1
+names: ['face']
