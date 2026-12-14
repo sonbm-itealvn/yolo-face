@@ -22,19 +22,29 @@ IMG_SUFFIXES = {'.bmp', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.dng', '.webp
 
 
 def _load_dhash_backend():
-    """Return a function(path) -> int 64-bit dHash, or None if no image backend exists."""
-    try:
-        from PIL import Image
+    """Return a function(path) -> Optional[int] 64-bit dHash, or None if no image backend exists.
 
-        def _dhash_pil(path: Path) -> int:
+    Applies contrast stretching before hashing so dark low-light images (e.g., DARK FACE)
+    do not collapse to all-zero hashes and trigger massive false-positive collisions.
+    """
+    try:
+        from PIL import Image, ImageOps
+
+        def _dhash_pil(path: Path) -> Optional[int]:
             with Image.open(path) as img:
-                gray = img.convert('L').resize((9, 8), Image.Resampling.BILINEAR)
-                pixels = list(gray.getdata())
+                gray = ImageOps.autocontrast(img.convert('L')).resize((9, 8), Image.Resampling.BILINEAR)
+                if hasattr(gray, 'get_flattened_data'):
+                    pixels = list(gray.get_flattened_data())
+                else:
+                    pixels = list(gray.getdata())
             bits = 0
             for row in range(8):
                 offset = row * 9
                 for col in range(8):
                     bits = (bits << 1) | int(pixels[offset + col] > pixels[offset + col + 1])
+            # Ignore flat/degenerate hashes with too few transitions (e.g., solid black frames)
+            if bits.bit_count() < 4 or bits.bit_count() > 60:
+                return None
             return bits
 
         return _dhash_pil
@@ -44,15 +54,18 @@ def _load_dhash_backend():
     try:
         import cv2
 
-        def _dhash_cv2(path: Path) -> int:
+        def _dhash_cv2(path: Path) -> Optional[int]:
             gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
             if gray is None:
                 raise ValueError(f'Failed to read image: {path}')
+            gray = cv2.normalize(gray, None, 0, 255, cv2.NORM_MINMAX)
             resized = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_LINEAR)
             bits = 0
             for row in range(8):
                 for col in range(8):
                     bits = (bits << 1) | int(resized[row, col] > resized[row, col + 1])
+            if bits.bit_count() < 4 or bits.bit_count() > 60:
+                return None
             return bits
 
         return _dhash_cv2
@@ -104,7 +117,9 @@ def index_split(paths: List[Path], dhash_fn) -> Tuple[Dict[str, List[str]], Dict
         md5s.setdefault(compute_md5(p), []).append(s_path)
         if dhash_fn is not None:
             try:
-                dhashes.append((s_path, dhash_fn(p)))
+                h_val = dhash_fn(p)
+                if h_val is not None:
+                    dhashes.append((s_path, h_val))
             except Exception as exc:
                 print(f'WARNING: skipping dHash for {p}: {exc}', file=sys.stderr)
     return stems, md5s, dhashes
