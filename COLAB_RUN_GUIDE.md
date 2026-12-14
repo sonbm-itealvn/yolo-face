@@ -313,36 +313,14 @@ python tools/prepare_darkface.py \
     --val-count 1000
 ```
 
-### 2.3. Chuẩn bị `COCO-Face` (`train` ~12,000 ảnh và `val_5pct`) (**Cell 4C**)
-Nếu nhãn `COCO-Face` của bạn đang ở dạng YOLO 5 cột (`0 cx cy w h`), dùng lại chính `tools/prepare_darkface.py` với `--val-count 0` để tự động thêm 10 cột `-1` thành chuẩn 15 cột:
-
-```bash
-%%bash
-# === CELL 4C: Chuyển COCO-Face train & val_5pct sang chuẩn 15 cột ===
-cd /content/yolo-face
-
-python tools/prepare_darkface.py \
-    --images-dir /content/raw/coco_face/train/images \
-    --labels-dir /content/raw/coco_face/train/labels \
-    --out-dir datasets/coco_face \
-    --val-count 0
-
-# Tương tự cho tập đánh giá 5% (đặt vào datasets/coco_face/val_5pct)
-python tools/prepare_darkface.py \
-    --images-dir /content/raw/coco_face/val_5pct/images \
-    --labels-dir /content/raw/coco_face/val_5pct/labels \
-    --out-dir datasets/coco_face_val_tmp \
-    --val-count 0
-
-mv datasets/coco_face_val_tmp/train datasets/coco_face/val_5pct
-rm -rf datasets/coco_face_val_tmp
-```
+### 2.3. `COCO-Face` (Đã xong ở `Cell 4-DL3`)
+Nếu bạn đã chạy **`Cell 4-DL3`** ở trên thì dữ liệu `COCO-Face` (`train` và `val_5pct`) đã được xuất thẳng ở định dạng **15 cột YOLO-Face** vào `/content/yolo-face/datasets/coco_face/` — **không cần chạy thêm bước convert nào nữa**.
 
 ---
 
 ## BƯỚC 3 (GIAI ĐOẠN 1): Kiểm Tra Data Leakage 3 Lớp
 
-Chạy **Cell 5** để xác nhận không có bất kỳ rò rỉ dữ liệu nào giữa tập train và 2 tập eval (`COCO-Face 5%`, `DARK FACE val`) trên cả 3 lớp (`Stem/ID`, `MD5`, `dHash <= 6`):
+Chạy **Cell 5** để xác nhận không có bất kỳ rò rỉ dữ liệu nào giữa tập train và 2 tập eval (`COCO-Face 5%`, `DARK FACE val`) trên cả 3 lớp (`Stem/ID`, `MD5`, `dHash <= 4` có kéo giãn tương phản cho ảnh tối):
 
 ```bash
 %%bash
@@ -352,7 +330,7 @@ cd /content/yolo-face
 python tools/check_leakage.py \
     --train datasets/widerface/train datasets/coco_face/train datasets/dark_face/train \
     --eval datasets/coco_face/val_5pct datasets/dark_face/val \
-    --dhash-thresh 6 \
+    --dhash-thresh 4 \
     --json-out /content/drive/MyDrive/pmx_face_project/runs/leakage_report.json
 ```
 
@@ -360,19 +338,27 @@ python tools/check_leakage.py \
 
 ---
 
-## BƯỚC 4 (GIAI ĐOẠN 2): Đo Mốc Baseline (`width = 0.13`)
+## BƯỚC 4 (GIAI ĐOẠN 2): Tải Baseline Weight (`gdown`) & Đo Mốc Baseline
 
-Copy trọng số baseline `baseline_w013.pt` từ Google Drive vào `weights/baseline_w013.pt`, sau đó chạy **Cell 6** với bộ tham số đánh giá khóa cứng (`img-size 640`, `conf-thres 0.001`, `iou-thres 0.6`):
+Tải trực tiếp trọng số nhẹ nhất có sẵn trong `README.md` là **`yolov5n-0.5.pt`** (`0.447M params`) bằng `gdown` (hoặc thay bằng `baseline_w013.pt` nếu nhóm bạn đã cấp riêng), sau đó chạy **Cell 6** với bộ tham số đánh giá khóa cứng (`img-size 640`, `conf-thres 0.001`, `iou-thres 0.6`):
 
 ```bash
 %%bash
-# === CELL 6: Đo AP@0.5 của Baseline trên COCO-Face 5% và DARK FACE val ===
+# === CELL 6: Tải yolov5n-0.5.pt bằng gdown & Đo AP@0.5 Baseline ===
+set -e
 cd /content/yolo-face
-cp /content/drive/MyDrive/pmx_face_project/weights/baseline_w013.pt weights/baseline_w013.pt
+export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+mkdir -p weights
+
+# Tải pretrained yolov5n-0.5.pt từ link trong README.md (nếu chưa có)
+if [ ! -f "weights/yolov5n-0.5.pt" ]; then
+    gdown 1XJ8w55Y9Po7Y5WP4X1Kg1a77ok2tL_KY -O weights/yolov5n-0.5.pt
+fi
+ls -lh weights/yolov5n-0.5.pt
 
 echo ">>> 1. Baseline on COCO-Face 5%"
 python test.py \
-    --weights weights/baseline_w013.pt \
+    --weights weights/yolov5n-0.5.pt \
     --data data/coco_face_5pct.yaml \
     --img-size 640 \
     --batch-size 32 \
@@ -384,7 +370,7 @@ python test.py \
 
 echo ">>> 2. Baseline on DARK FACE val"
 python test.py \
-    --weights weights/baseline_w013.pt \
+    --weights weights/yolov5n-0.5.pt \
     --data data/dark_face_val.yaml \
     --img-size 640 \
     --batch-size 32 \
@@ -456,10 +442,11 @@ Lưu trực tiếp vào Google Drive (`--project /content/drive/MyDrive/pmx_face
 %%bash
 # === CELL 8b: Run 1 - Fine-tune mixed 50/30/20 ===
 cd /content/yolo-face
+export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 
 python train.py \
-    --weights weights/baseline_w013.pt \
-    --cfg models/your_w013.yaml \
+    --weights weights/yolov5n-0.5.pt \
+    --cfg models/yolov5n-0.5.yaml \
     --data data/mixed_lowlight.yaml \
     --hyp data/hyp.lowlight.yaml \
     --epochs 80 \
@@ -486,6 +473,7 @@ Chạy **Cell 9** sau khi training kết thúc:
 %%bash
 # === CELL 9: Đánh giá lại best.pt & Xuất ONNX ===
 cd /content/yolo-face
+export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 BEST_PT="/content/drive/MyDrive/pmx_face_project/runs/train/lowlight_50_30_20/weights/best.pt"
 
 echo ">>> 1. Evaluate Mixed 50/30/20 on COCO-Face 5% (Target >= 93.0%)"
